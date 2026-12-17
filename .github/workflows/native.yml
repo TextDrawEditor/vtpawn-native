@@ -1,0 +1,41 @@
+name: Build native compiler libs
+
+on:
+  workflow_dispatch:
+  push:
+    paths: [ "native/**", ".github/workflows/native.yml" ]
+
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      # Kode compiler Pawn (sumber sama seperti PawnMC). Ganti URL kalau mau fork sendiri.
+      - name: Ambil source compiler Pawn
+        run: |
+          rm -rf compilers && mkdir -p compilers
+          git clone --depth 1 https://github.com/novusr/pawnc-3.10.7.git compilers/pawnc-3.10.7
+          git clone --depth 1 https://github.com/novusr/Pawnc-3.10.11 compilers/pawnc-3.10.11
+
+      - name: Build libm.so, libpawnc3107.so, libpawnc31011.so
+        shell: bash
+        run: |
+          set -euo pipefail
+          NDK="${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}"
+          for ABI in arm64-v8a armeabi-v7a x86_64; do
+            cmake -S native/cpp -B build/$ABI \
+              -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
+              -DANDROID_ABI=$ABI -DANDROID_PLATFORM=android-24 \
+              -DCMAKE_BUILD_TYPE=Release
+            cmake --build build/$ABI -j"$(nproc)"
+            mkdir -p jniLibs/$ABI
+            cp build/$ABI/libm.so build/$ABI/libpawnc3107.so build/$ABI/libpawnc31011.so jniLibs/$ABI/
+          done
+          find jniLibs -type f | sort
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jniLibs
+          path: jniLibs
+          
